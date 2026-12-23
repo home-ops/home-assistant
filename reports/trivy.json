@@ -1,6 +1,6 @@
 {
-  "scanDate": "2026-12-23T04:01:04Z",
-  "workflowRun": "https://github.com/home-ops/home-assistant/actions/runs/51242536424",
+  "scanDate": "2026-12-23T04:05:59Z",
+  "workflowRun": "https://github.com/home-ops/home-assistant/actions/runs/51243264221",
   "upstream": {
     "reference": "ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae",
     "critical": 16,
@@ -10,7 +10,7 @@
     "unknown": 9
   },
   "built": {
-    "reference": "ghcr.io/home-ops/home-assistant:2026.12.3-oidc1.4.0-20261223T035849Z-2bc7bf17887a",
+    "reference": "ghcr.io/home-ops/home-assistant:2026.12.3-oidc1.4.0-20261223T040330Z-45ffc0c640cd",
     "critical": 2,
     "high": 44,
     "medium": 29,
