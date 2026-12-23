@@ -67,7 +67,7 @@ Renovate proposes new versions of Home Assistant, hass-oidc-auth and the rest.
 Merging to `main` builds, tests, publishes and signs an image.
 
 The same build runs every day at 09:20 UTC to pick up system package updates. It
-publishes only if a package changed since `latest`.
+publishes only if the packages, settings or source files differ from `latest`.
 
 Every published image is scanned with [Trivy](https://trivy.dev/), and so is the
 official image it is based on. [`reports/trivy.md`](reports/trivy.md) compares

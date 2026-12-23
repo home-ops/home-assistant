@@ -34,6 +34,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Hash the files the image is built from
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "source=$(git ls-tree -r HEAD .dockerignore Dockerfile requirements.txt licenses rootfs | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Build local image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -42,6 +49,42 @@ jobs:
           push: false
           load: true
           tags: home-ops/home-assistant:pull-request
+          labels: io.home-ops.home-assistant.source=${{ steps.image.outputs.source }}
+
+      - name: Test the check for image changes
+        shell: bash
+        run: |
+          set -uo pipefail
+          expect() {
+            local want="$1" status=0
+            shift
+            bash scripts/same-image.sh "$@" || status=$?
+            if [[ $status -ne $want ]]; then
+              echo "Expected exit code $want, got $status: $*" >&2
+              exit 1
+            fi
+          }
+          # The default builder, because the other can't see local images.
+          variant() {
+            printf 'FROM %s\n%s\n' "$image" "$2" |
+              docker buildx build --builder default --quiet --tag "test:$1" - || exit 1
+          }
+          image=home-ops/home-assistant:pull-request
+          variant source 'LABEL io.home-ops.home-assistant.source=other'
+          variant package $'USER root\nRUN apk add --no-cache figlet\nUSER 1000:1000'
+          expect 0 "$image" "$image"
+          expect 1 "$image" test:source
+          expect 1 "$image" test:package
+          expect 2 "$image" test:does-not-exist
+
+          # For information: would a daily run publish this build?
+          published=ghcr.io/home-ops/home-assistant:latest
+          docker pull -q "$published"
+          if bash scripts/same-image.sh "$published" "$image"; then
+            echo 'Same content as the published image.'
+          else
+            echo 'Different from the published image.'
+          fi | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Run Home Assistant and sign in through Dex
         run: bash tests/smoke.sh home-ops/home-assistant:pull-request
