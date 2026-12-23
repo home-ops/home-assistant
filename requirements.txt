@@ -1,0 +1,3 @@
+# What hass-oidc-auth needs. aiofiles has no version here because Home Assistant pins it.
+aiofiles
+joserfc==1.8.0

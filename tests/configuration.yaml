@@ -1,0 +1,15 @@
+default_config:
+
+auth_oidc:
+  client_id: home-assistant
+  discovery_url: http://127.0.0.1:5556/dex/.well-known/openid-configuration
+  display_name: Dex
+  additional_scopes:
+    - email
+  claims:
+    username: email
+  features:
+    require_existing_user: true
+    automatic_user_linking: true
+    include_groups_scope: false
+    default_redirect: true

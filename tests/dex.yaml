@@ -1,0 +1,24 @@
+# Test identity provider. The hash is the published Dex example ("password").
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory
+web:
+  http: 127.0.0.1:5556
+oauth2:
+  skipApprovalScreen: true
+staticClients:
+  - id: home-assistant
+    name: Home Assistant
+    public: true
+    redirectURIs:
+      - http://127.0.0.1:8123/auth/oidc/callback
+enablePasswordDB: true
+staticPasswords:
+  - email: owner@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: owner
+    userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+  - email: stranger@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: stranger
+    userID: 41331323-6f44-45e6-b3b9-2c4b60c02be5

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "automerge": false,
+  "packageRules": [
+    {
+      "matchDatasources": ["docker"],
+      "pinDigests": true
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "The sign-in integration, pinned by release and commit",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "ARG OIDC_VERSION=(?<currentValue>v\\S+)\\s+ARG OIDC_COMMIT=(?<currentDigest>[a-f0-9]{40})"
+      ],
+      "depNameTemplate": "christiaangoossens/hass-oidc-auth",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "The Dex image used in the test",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tests/smoke\\.sh$/"],
+      "matchStrings": [
+        "dex=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
