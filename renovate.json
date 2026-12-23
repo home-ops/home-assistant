@@ -10,14 +10,14 @@
   ],
   "customManagers": [
     {
-      "description": "The sign-in integration, pinned by release and commit",
+      "description": "The sign-in integration, pinned by release and checksum",
       "customType": "regex",
       "managerFilePatterns": ["/^Dockerfile$/"],
       "matchStrings": [
-        "ARG OIDC_VERSION=(?<currentValue>v\\S+)\\s+ARG OIDC_COMMIT=(?<currentDigest>[a-f0-9]{40})"
+        "ARG OIDC_VERSION=(?<currentValue>v\\S+)\\s+ARG OIDC_SHA256=(?<currentDigest>[a-f0-9]{64})"
       ],
       "depNameTemplate": "christiaangoossens/hass-oidc-auth",
-      "datasourceTemplate": "github-tags"
+      "datasourceTemplate": "github-release-attachments"
     },
     {
       "description": "The Dex image used in the test",

@@ -1,32 +1,33 @@
 # syntax=docker/dockerfile:1
 ARG OIDC_VERSION=v1.4.0
-ARG OIDC_COMMIT=fd43c1e11751d97e05fa6d78dbecef78fd3f4ff2
-
-FROM scratch AS oidc
-ARG OIDC_COMMIT
-ADD https://github.com/christiaangoossens/hass-oidc-auth.git#${OIDC_COMMIT} /
+ARG OIDC_SHA256=b0d27b8128ccc9bdca9f0962fd5fa44c5c790c34fa6c01851b73a8ac4b43a0fb
 
 FROM ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
 ARG OIDC_VERSION
-ARG OIDC_COMMIT
+ARG OIDC_SHA256
 
 LABEL org.opencontainers.image.source="https://github.com/home-ops/home-assistant" \
       org.opencontainers.image.url="https://github.com/home-ops/home-assistant" \
       org.opencontainers.image.title="Home Assistant, non-root, with OpenID Connect sign-in" \
       org.opencontainers.image.description="The official Home Assistant image, running as non-root on a read-only disk, with hass-oidc-auth built in" \
-      io.home-ops.home-assistant.oidc-version="${OIDC_VERSION}" \
-      io.home-ops.home-assistant.oidc-commit="${OIDC_COMMIT}"
+      io.home-ops.home-assistant.oidc-version="${OIDC_VERSION}"
 
 # Security fixes for the system packages, between Home Assistant releases.
 RUN apk upgrade --no-cache
 
-COPY --from=oidc /custom_components/auth_oidc /opt/home-ops/auth_oidc
-COPY --from=oidc /LICENSE* /opt/home-ops/licenses/hass-oidc-auth/
+# The release, not the source: only the release has the stylesheet of the sign-in pages.
+ADD --checksum=sha256:${OIDC_SHA256} \
+  https://github.com/christiaangoossens/hass-oidc-auth/releases/download/${OIDC_VERSION}/hass-oidc-auth.zip \
+  /tmp/hass-oidc-auth.zip
+COPY licenses /opt/home-ops/licenses
 COPY requirements.txt /opt/home-ops/requirements.txt
 COPY --chmod=0755 rootfs/entrypoint.sh /opt/home-ops/entrypoint.sh
 
 # The constraints keep these from changing any package Home Assistant pins.
-RUN uv pip install --no-build \
+RUN mkdir /opt/home-ops/auth_oidc \
+    && python3 -m zipfile -e /tmp/hass-oidc-auth.zip /opt/home-ops/auth_oidc \
+    && rm /tmp/hass-oidc-auth.zip \
+    && uv pip install --no-build \
       --constraint /usr/src/homeassistant/homeassistant/package_constraints.txt \
       --requirement /opt/home-ops/requirements.txt \
     && test "v$(jq -r .version /opt/home-ops/auth_oidc/manifest.json)" = "${OIDC_VERSION}" \

@@ -41,6 +41,11 @@ if docker logs ha-smoke 2>&1 | grep -F 'Read-only file system'; then
   exit 1
 fi
 
+if docker logs ha-smoke 2>&1 | grep -F 'reinstall the integration'; then
+  echo "FAILED: the sign-in integration is incomplete" >&2
+  exit 1
+fi
+
 # Packages for other custom integrations must land on the volume, and Home Assistant must find them.
 docker exec ha-smoke env -u UV_SYSTEM_PYTHON python3 -c '
 from homeassistant.util.package import install_package

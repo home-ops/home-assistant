@@ -8,6 +8,7 @@ on:
     paths:
       - Dockerfile
       - requirements.txt
+      - licenses/**
       - rootfs/**
       - scripts/**
       - tests/**
