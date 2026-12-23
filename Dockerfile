@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 ARG OIDC_VERSION=v1.4.0
 ARG OIDC_COMMIT=fd43c1e11751d97e05fa6d78dbecef78fd3f4ff2
 
