@@ -81,7 +81,8 @@ def dex_login(browser, email):
 
 
 def main():
-    wait(f"{HA}/manifest.json", 180)
+    # Home Assistant answers before its integrations are loaded, so wait for the sign-in page itself.
+    wait(f"{HA}/auth/oidc/welcome", 180)
 
     if "--first-start" in sys.argv:
         status, _, page = Browser().open(

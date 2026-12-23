@@ -9,6 +9,7 @@ on:
       - Dockerfile
       - requirements.txt
       - rootfs/**
+      - scripts/**
       - tests/**
       - .github/workflows/**
 
@@ -47,7 +48,10 @@ jobs:
       - name: Set up Trivy
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
 
-      - name: Scan image
-        run: >-
-          trivy image --scanners vuln --severity CRITICAL,HIGH
-          --timeout 15m --exit-code 0 home-ops/home-assistant:pull-request
+      - name: Compare vulnerabilities with the official image
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$(sed -nE 's/^FROM (ghcr\.io\/home-assistant\/home-assistant:[^ ]+@sha256:[0-9a-f]{64})$/\1/p' Dockerfile)"
+          bash scripts/report.sh "$upstream" home-ops/home-assistant:pull-request
+          cat reports/trivy.md >> "$GITHUB_STEP_SUMMARY"

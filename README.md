@@ -1,7 +1,7 @@
 # Home Assistant, non-root, with OpenID Connect sign-in
 
 This repository publishes `ghcr.io/home-ops/home-assistant`: the official
-[Home Assistant](https://www.home-assistant.io/) image with two changes.
+[Home Assistant](https://www.home-assistant.io/) image with three changes.
 
 - **It runs as a normal user on a read-only disk.** The official image starts as
   root and installs packages into itself, which strict Kubernetes policies
@@ -10,14 +10,18 @@ This repository publishes `ghcr.io/home-ops/home-assistant`: the official
   [hass-oidc-auth](https://github.com/christiaangoossens/hass-oidc-auth), so a
   pod doesn't download code when it starts.
 
+- **System packages are kept up to date.** Alpine security fixes arrive between
+  Home Assistant releases, without waiting for the next one.
+
 Home Assistant itself is unchanged. This is not an official Home Assistant
 image.
 
 ## Use
 
 Images are for `linux/amd64`. Tags look like
-`2026.12.3-oidc1.4.0-<build time>-<commit>` and never change. There is no
-`latest` tag. Pin the tag and its digest.
+`2026.12.3-oidc1.4.0-<build time>-<commit>` and are never reused. `latest` moves
+to the newest build. For a deployment, pin the full tag and its digest, which
+each [release](https://github.com/home-ops/home-assistant/releases) lists.
 
 The container needs:
 
@@ -61,6 +65,15 @@ Pull requests run it, and nothing is published unless it passes.
 
 Renovate proposes new versions of Home Assistant, hass-oidc-auth and the rest.
 Merging to `main` builds, tests, publishes and signs an image.
+
+The same build runs every day at 09:20 UTC to pick up system package updates. It
+publishes only if a package changed since `latest`.
+
+Every published image is scanned with [Trivy](https://trivy.dev/), and so is the
+official image it is based on. [`reports/trivy.md`](reports/trivy.md) compares
+the two, and the workflow run keeps the full findings for 30 days. Findings
+never stop a build. The counts depend on the day's vulnerability database and
+don't guarantee that an image is secure.
 
 To check a signature:
 

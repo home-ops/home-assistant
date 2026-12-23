@@ -1,5 +1,5 @@
 # yamllint disable rule:line-length
-name: Build and publish Home Assistant
+name: Build and publish image
 
 on:
   push:
@@ -9,8 +9,12 @@ on:
       - Dockerfile
       - requirements.txt
       - rootfs/**
+      - scripts/**
       - tests/**
       - .github/workflows/build.yaml
+  schedule:
+    # Daily. Publishes only when a system package has an update.
+    - cron: "20 9 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -28,7 +32,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
       id-token: write
       packages: write
     steps:
@@ -39,6 +43,13 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Derive immutable image tag
         id: image
@@ -51,6 +62,7 @@ jobs:
             echo 'Could not derive the pinned versions or source revision' >&2
             exit 1
           fi
+          echo "upstream=$(sed -nE 's/^FROM (ghcr\.io\/home-assistant\/home-assistant:[^ ]+@sha256:[0-9a-f]{64})$/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
           echo "ref=${IMAGE}:${version}-oidc${oidc}-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
 
       - name: Build local image
@@ -61,28 +73,57 @@ jobs:
           push: false
           load: true
           tags: ${{ steps.image.outputs.ref }}
+          # Otherwise a cached layer could hide new package updates.
+          no-cache: true
+
+      - name: Look for package updates since the last published image
+        id: changes
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            docker pull -q "${IMAGE}:latest"
+            packages() { docker run --rm --entrypoint apk "$1" info -v | sort; }
+            packages "${IMAGE}:latest" > "$RUNNER_TEMP/before"
+            packages "$IMAGE_REF" > "$RUNNER_TEMP/after"
+            if diff "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; then
+              publish=false
+              echo 'No package updates, so nothing to publish.' | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
       - name: Run Home Assistant and sign in through Dex
+        if: steps.changes.outputs.publish == 'true'
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
         run: bash tests/smoke.sh "$IMAGE_REF"
 
       - name: Set up Trivy
+        if: steps.changes.outputs.publish == 'true'
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
 
-      - name: Scan image
+      - name: Compare vulnerabilities with the official image
+        if: steps.changes.outputs.publish == 'true'
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
-        run: trivy image --scanners vuln --severity CRITICAL,HIGH --timeout 15m --exit-code 0 "$IMAGE_REF"
+          UPSTREAM_REF: ${{ steps.image.outputs.upstream }}
+        run: bash scripts/report.sh "$UPSTREAM_REF" "$IMAGE_REF"
 
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - name: Upload vulnerability reports
+        if: steps.changes.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          name: trivy-reports-${{ github.run_id }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publish immutable image
+        if: steps.changes.outputs.publish == 'true'
         id: publish
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
@@ -98,16 +139,39 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Install Cosign
+        if: steps.changes.outputs.publish == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image digest
+        if: steps.changes.outputs.publish == 'true'
         env:
           DIGEST: ${{ steps.publish.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
-      - name: Report published image
+      - name: Update the latest tag
+        if: steps.changes.outputs.publish == 'true'
         env:
           DIGEST: ${{ steps.publish.outputs.digest }}
+        run: docker buildx imagetools create --tag "${IMAGE}:latest" "${IMAGE}@${DIGEST}"
+
+      - name: Create GitHub release
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
           IMAGE_REF: ${{ steps.image.outputs.ref }}
+        shell: bash
         run: |
-          echo "Published ${IMAGE_REF}@${DIGEST}" | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          {
+            printf 'Image: `%s@%s`\n\n' "$IMAGE_REF" "$DIGEST"
+            cat reports/trivy.md
+          } | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/notes.md"
+          gh release create "${IMAGE_REF##*:}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Home Assistant ${IMAGE_REF##*:}" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Commit the vulnerability report
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/commit-report.sh

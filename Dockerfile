@@ -17,6 +17,9 @@ LABEL org.opencontainers.image.source="https://github.com/home-ops/home-assistan
       io.home-ops.home-assistant.oidc-version="${OIDC_VERSION}" \
       io.home-ops.home-assistant.oidc-commit="${OIDC_COMMIT}"
 
+# Security fixes for the system packages, between Home Assistant releases.
+RUN apk upgrade --no-cache
+
 COPY --from=oidc /custom_components/auth_oidc /opt/home-ops/auth_oidc
 COPY --from=oidc /LICENSE* /opt/home-ops/licenses/hass-oidc-auth/
 COPY requirements.txt /opt/home-ops/requirements.txt

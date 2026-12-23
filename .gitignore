@@ -1,2 +1,4 @@
 __pycache__/
 *.py[cod]
+reports/upstream.json
+reports/built.json
