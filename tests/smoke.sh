@@ -3,7 +3,7 @@
 set -euo pipefail
 
 image=$1
-dex=ghcr.io/dexidp/dex:v2.46.0@sha256:933fcd3f523338c847b88ef84a7145fb2fcb7b9917f08418612afeaaa2001777
+dex=ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
 here=$(cd "$(dirname "$0")" && pwd)
 volume=ha-smoke-$$
 
