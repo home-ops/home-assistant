@@ -14,7 +14,7 @@ on:
       - tests/**
       - .github/workflows/build.yaml
   schedule:
-    # Daily. Publishes only when a system package has an update.
+    # Daily. Publishes only when something in the image changed.
     - cron: "20 9 * * *"
   workflow_dispatch:
 
@@ -65,6 +65,8 @@ jobs:
           fi
           echo "upstream=$(sed -nE 's/^FROM (ghcr\.io\/home-assistant\/home-assistant:[^ ]+@sha256:[0-9a-f]{64})$/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
           echo "ref=${IMAGE}:${version}-oidc${oidc}-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+          # The files the image is built from, so the daily check sees any change to them.
+          echo "source=$(git ls-tree -r HEAD .dockerignore Dockerfile requirements.txt licenses rootfs | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Build local image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -74,10 +76,11 @@ jobs:
           push: false
           load: true
           tags: ${{ steps.image.outputs.ref }}
+          labels: io.home-ops.home-assistant.source=${{ steps.image.outputs.source }}
           # Otherwise a cached layer could hide new package updates.
           no-cache: true
 
-      - name: Look for package updates since the last published image
+      - name: Look for changes since the last published image
         id: changes
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
@@ -87,13 +90,19 @@ jobs:
           publish=true
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             docker pull -q "${IMAGE}:latest"
-            packages() { docker run --rm --entrypoint apk "$1" info -v | sort; }
-            packages "${IMAGE}:latest" > "$RUNNER_TEMP/before"
-            packages "$IMAGE_REF" > "$RUNNER_TEMP/after"
-            if diff "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; then
-              publish=false
-              echo 'No package updates, so nothing to publish.' | tee -a "$GITHUB_STEP_SUMMARY"
-            fi
+            status=0
+            bash scripts/same-image.sh "${IMAGE}:latest" "$IMAGE_REF" || status=$?
+            case "$status" in
+              0)
+                publish=false
+                echo 'Nothing changed, so nothing to publish.' | tee -a "$GITHUB_STEP_SUMMARY"
+                ;;
+              1) echo 'The image changed, so this run publishes it.' ;;
+              *)
+                echo 'Could not compare with the last published image' >&2
+                exit 1
+                ;;
+            esac
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
